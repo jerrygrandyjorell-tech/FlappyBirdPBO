@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.IO;
+using System.Media;
 using System.Windows.Forms;
 using Timer = System.Windows.Forms.Timer;
 
@@ -14,6 +16,7 @@ public partial class Form1 : Form
     private readonly ManajerSkor _manajerSkor = new();
     private readonly List<ObjekGame> _semuaObjek = new();
     private Burung _burung = null!;
+    private int _skinTerpilih;
     private bool _sudahMulai;
     private bool _gameOver;
     private int _penghitungSpawn;
@@ -36,10 +39,24 @@ public partial class Form1 : Form
         SiapkanGame();
     }
 
+    private void PutarSuara(string namaFile)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "sounds", namaFile);
+        if (!File.Exists(path)) return;
+        try
+        {
+            using var player = new SoundPlayer(path);
+            player.Play();
+        }
+        catch
+        {
+        }
+    }
+
     private void SiapkanGame()
     {
         _semuaObjek.Clear();
-        _burung = new Burung(100, 260);
+        _burung = new Burung(100, 260, _skinTerpilih);
         _semuaObjek.Add(_burung);
         _manajerSkor.ResetSkor();
         _penghitungSpawn = 40;
@@ -51,6 +68,24 @@ public partial class Form1 : Form
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
+        if (!_sudahMulai && !_gameOver)
+        {
+            if (e.KeyCode == Keys.Right)
+            {
+                _burung.GantiSkin(1);
+                _skinTerpilih = _burung.IndeksSkin;
+                Invalidate();
+                return;
+            }
+            if (e.KeyCode == Keys.Left)
+            {
+                _burung.GantiSkin(-1);
+                _skinTerpilih = _burung.IndeksSkin;
+                Invalidate();
+                return;
+            }
+        }
+
         if (e.KeyCode != Keys.Space) return;
 
         if (_gameOver)
@@ -61,10 +96,12 @@ public partial class Form1 : Form
         {
             _sudahMulai = true;
             _burung.Lompat();
+            PutarSuara("jump.wav");
         }
         else
         {
             _burung.Lompat();
+            PutarSuara("jump.wav");
         }
     }
 
@@ -122,10 +159,12 @@ public partial class Form1 : Form
                     GameOver();
                     return;
                 }
-                if (!pipa.PipaAtas && !pipa.SudahDilewati && pipa.X + pipa.Lebar < _burung.X)
+                if (!pipa.PipaAtas && !pipa.SudahDilewati &&
+                    pipa.X + (pipa.Lebar / 2f) < _burung.X + (_burung.Lebar / 2f))
                 {
                     pipa.SudahDilewati = true;
-                    _manajerSkor.TambahSkor(1);
+                    _manajerSkor.CatatPipaDilewati();
+                    PutarSuara("score.wav");
                 }
             }
             else if (objek is Koin koin && !koin.SudahDiambil)
@@ -134,6 +173,7 @@ public partial class Form1 : Form
                 {
                     koin.SudahDiambil = true;
                     _manajerSkor.TambahSkor(3);
+                    PutarSuara("coin.wav");
                 }
             }
         }
@@ -146,6 +186,7 @@ public partial class Form1 : Form
     {
         _gameOver = true;
         _timer.Stop();
+        PutarSuara("gameover.wav");
         Invalidate();
     }
 
@@ -199,25 +240,33 @@ public partial class Form1 : Form
         }
         g.DrawLine(new Pen(Color.FromArgb(60, 90, 30), 2), 0, tanahY, ClientSize.Width, tanahY);
 
-        using var hudFont = new Font("Segoe UI", 12, FontStyle.Bold);
-        string hud = $"Skor: {_manajerSkor.Skor}   |   High: {_manajerSkor.HighScore}   |   Level: {_manajerSkor.Level}";
-        g.DrawString(hud, hudFont, new SolidBrush(Color.FromArgb(120, 0, 0, 0)), 16, 16);
-        g.DrawString(hud, hudFont, Brushes.White, 14, 14);
+        using var hudFont = new Font("Segoe UI", 10.5f, FontStyle.Bold);
+        string hud = $"Skor: {_manajerSkor.Skor}  |  High: {_manajerSkor.HighScore}\nPipa: {_manajerSkor.PipaDilewati}  |  Lv: {_manajerSkor.Level}";
+        g.DrawString(hud, hudFont, new SolidBrush(Color.FromArgb(120, 0, 0, 0)), 14, 14);
+        g.DrawString(hud, hudFont, Brushes.White, 12, 12);
 
         if (!_sudahMulai)
         {
-            GambarPanelTengah(g, "FLAPPY BIRD PBO", "Tekan SPASI untuk mulai", Color.DarkSlateBlue);
+            GambarPanelTengah(
+                g,
+                "FLAPPY BIRD PBO",
+                $"Skin: < {_burung.NamaSkin} >\nTekan SPASI untuk mulai",
+                Color.DarkSlateBlue);
         }
         else if (_gameOver)
         {
-            GambarPanelTengah(g, "GAME OVER", $"Skor: {_manajerSkor.Skor}  |  High: {_manajerSkor.HighScore}\nTekan SPASI untuk ulang", Color.Firebrick);
+            GambarPanelTengah(
+                g,
+                "GAME OVER",
+                $"Skor: {_manajerSkor.Skor}  |  High: {_manajerSkor.HighScore}\nTekan SPASI untuk ulang",
+                Color.Firebrick);
         }
     }
 
     private void GambarPanelTengah(Graphics g, string judul, string subjudul, Color warnaJudul)
     {
-        var panelRect = new RectangleF((ClientSize.Width - 310) / 2f, (ClientSize.Height - 130) / 2f - 20, 310, 120);
-        using var bg = new SolidBrush(Color.FromArgb(225, 255, 255, 255));
+        var panelRect = new RectangleF((ClientSize.Width - 320) / 2f, (ClientSize.Height - 160) / 2f - 20, 320, 155);
+        using var bg = new SolidBrush(Color.FromArgb(230, 255, 255, 255));
         using var border = new Pen(Color.FromArgb(80, 0, 0, 0), 2);
         g.FillRectangle(bg, panelRect);
         g.DrawRectangle(border, panelRect.X, panelRect.Y, panelRect.Width, panelRect.Height);
@@ -227,7 +276,7 @@ public partial class Form1 : Form
         using var fSub = new Font("Segoe UI", 11, FontStyle.Regular);
         using var brushJudul = new SolidBrush(warnaJudul);
 
-        g.DrawString(judul, fJudul, brushJudul, new RectangleF(panelRect.X, panelRect.Y + 14, panelRect.Width, 38), sf);
-        g.DrawString(subjudul, fSub, Brushes.DimGray, new RectangleF(panelRect.X, panelRect.Y + 56, panelRect.Width, 50), sf);
+        g.DrawString(judul, fJudul, brushJudul, new RectangleF(panelRect.X, panelRect.Y + 18, panelRect.Width, 38), sf);
+        g.DrawString(subjudul, fSub, Brushes.DimGray, new RectangleF(panelRect.X, panelRect.Y + 72, panelRect.Width, 64), sf);
     }
 }
