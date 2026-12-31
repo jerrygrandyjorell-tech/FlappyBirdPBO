@@ -296,40 +296,90 @@ public partial class Form1 : Form
             GambarAwan(g, baseX + 260, 160, 0.85f);
             GambarAwan(g, baseX + 150, 250, 0.7f);
         }
+
+        int tanahY = ClientSize.Height - TinggiTanah;
+        GambarBukit(g, tanahY, _offsetAwan * 0.9f, 220, 62, Color.FromArgb(148, 212, 162), Color.FromArgb(118, 190, 134));
+        GambarBukit(g, tanahY, _offsetAwan * 1.6f + 110, 170, 42, Color.FromArgb(116, 196, 120), Color.FromArgb(86, 166, 90));
+    }
+
+    private void GambarBukit(Graphics g, int tanahY, float offset, float periode, float tinggiBukit, Color warnaAtas, Color warnaBawah)
+    {
+        using var path = new GraphicsPath();
+        float startX = (offset % periode) - periode;
+
+        path.AddLine(startX, tanahY, startX, tanahY - tinggiBukit * 0.35f);
+
+        for (float x = startX; x < ClientSize.Width + periode * 2; x += periode)
+        {
+            path.AddBezier(
+                x, tanahY - tinggiBukit * 0.35f,
+                x + periode * 0.3f, tanahY - tinggiBukit * 1.25f,
+                x + periode * 0.7f, tanahY - tinggiBukit * 0.05f,
+                x + periode, tanahY - tinggiBukit * 0.35f);
+        }
+
+        path.AddLine(ClientSize.Width + periode * 2, tanahY, startX, tanahY);
+        path.CloseFigure();
+
+        using var brush = new LinearGradientBrush(
+            new RectangleF(0, tanahY - tinggiBukit * 1.3f, ClientSize.Width, tinggiBukit * 1.3f),
+            warnaAtas,
+            warnaBawah,
+            LinearGradientMode.Vertical);
+
+        g.FillPath(brush, path);
     }
 
     private void GambarAwan(Graphics g, float x, float y, float scale)
     {
-        using var awan = new SolidBrush(Color.FromArgb(220, 255, 255, 255));
-        g.FillEllipse(awan, x, y, 50 * scale, 28 * scale);
-        g.FillEllipse(awan, x + 22 * scale, y - 12 * scale, 48 * scale, 34 * scale);
-        g.FillEllipse(awan, x + 46 * scale, y, 42 * scale, 26 * scale);
+        using var shadowBrush = new SolidBrush(Color.FromArgb(45, 70, 130, 175));
+        using var cloudBrush = new SolidBrush(Color.FromArgb(242, 255, 255, 255));
+        using var highlightBrush = new SolidBrush(Color.FromArgb(180, 255, 255, 255));
+
+        float w = 104 * scale;
+        float h = 24 * scale;
+
+        g.FillEllipse(shadowBrush, x + 2 * scale, y + 6 * scale, w, h);
+        g.FillEllipse(cloudBrush, x, y, 42 * scale, 26 * scale);
+        g.FillEllipse(cloudBrush, x + 20 * scale, y - 16 * scale, 48 * scale, 38 * scale);
+        g.FillEllipse(cloudBrush, x + 48 * scale, y - 10 * scale, 40 * scale, 32 * scale);
+        g.FillEllipse(cloudBrush, x + 64 * scale, y + 2 * scale, 38 * scale, 22 * scale);
+        g.FillRectangle(cloudBrush, x + 16 * scale, y + 8 * scale, 68 * scale, 18 * scale);
+
+        g.FillEllipse(highlightBrush, x + 28 * scale, y - 12 * scale, 28 * scale, 16 * scale);
     }
 
     private void GambarTanah(Graphics g)
     {
         int tanahY = ClientSize.Height - TinggiTanah;
 
-        using var dirtBrush = new SolidBrush(Color.FromArgb(220, 200, 130));
-        using var grassBrush = new SolidBrush(Color.FromArgb(115, 195, 65));
-        using var stripeBrush = new SolidBrush(Color.FromArgb(90, 165, 45));
-        using var borderPen = new Pen(Color.FromArgb(60, 90, 30), 2);
+        using var dirtBrush = new LinearGradientBrush(
+            new Rectangle(0, tanahY + 14, ClientSize.Width, TinggiTanah - 14),
+            Color.FromArgb(222, 198, 128),
+            Color.FromArgb(198, 168, 98),
+            LinearGradientMode.Vertical);
 
-        g.FillRectangle(dirtBrush, 0, tanahY, ClientSize.Width, TinggiTanah);
-        g.FillRectangle(grassBrush, 0, tanahY, ClientSize.Width, 16);
+        using var grassBrush = new LinearGradientBrush(
+            new Rectangle(0, tanahY, ClientSize.Width, 15),
+            Color.FromArgb(128, 215, 72),
+            Color.FromArgb(84, 172, 46),
+            LinearGradientMode.Vertical);
 
+        using var darkLinePen = new Pen(Color.FromArgb(52, 92, 28), 2);
+        using var highlightPen = new Pen(Color.FromArgb(170, 255, 255, 255), 1.5f);
+
+        g.FillRectangle(dirtBrush, 0, tanahY + 14, ClientSize.Width, TinggiTanah - 14);
+        g.FillRectangle(grassBrush, 0, tanahY, ClientSize.Width, 15);
+
+        using var tuftBrush = new SolidBrush(Color.FromArgb(108, 198, 58));
         for (float x = _offsetTanah; x < ClientSize.Width + 40; x += 40)
         {
-            g.FillPolygon(stripeBrush, new[]
-            {
-                new PointF(x, tanahY),
-                new PointF(x + 18, tanahY),
-                new PointF(x + 8, tanahY + 16),
-                new PointF(x - 10, tanahY + 16)
-            });
+            g.FillEllipse(tuftBrush, x, tanahY + 10, 24, 9);
         }
 
-        g.DrawLine(borderPen, 0, tanahY, ClientSize.Width, tanahY);
+        g.DrawLine(highlightPen, 0, tanahY + 2, ClientSize.Width, tanahY + 2);
+        g.DrawLine(darkLinePen, 0, tanahY, ClientSize.Width, tanahY);
+        g.DrawLine(darkLinePen, 0, tanahY + 15, ClientSize.Width, tanahY + 15);
     }
 
     private void GambarHud(Graphics g)
