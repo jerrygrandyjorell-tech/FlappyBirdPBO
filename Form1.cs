@@ -153,7 +153,11 @@ public partial class Form1 : Form
 
         _semuaObjek.Add(new Pipa(posisiX, 0, LebarPipa, tinggiAtas, true));
         _semuaObjek.Add(new Pipa(posisiX, tinggiAtas + CelahPipa, LebarPipa, batasBawah - tinggiAtas - CelahPipa, false));
-        _semuaObjek.Add(new Koin(posisiX + (LebarPipa - UkuranKoin) / 2, tinggiAtas + (CelahPipa - UkuranKoin) / 2));
+
+        if (_rand.NextDouble() < 0.4)
+        {
+            _semuaObjek.Add(new Koin(posisiX + (LebarPipa - UkuranKoin) / 2, tinggiAtas + (CelahPipa - UkuranKoin) / 2));
+        }
     }
 
     private void UpdateGame(object? sender, EventArgs e)
