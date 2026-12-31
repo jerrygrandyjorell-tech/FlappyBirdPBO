@@ -7,5 +7,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
-
+<ItemGroup>
+    <Content Include="sounds\*.*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
 using System.Media;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Timer = System.Windows.Forms.Timer;
 
@@ -11,6 +12,9 @@ namespace FlappyBirdPBO;
 
 public partial class Form1 : Form
 {
+    [DllImport("winmm.dll")]
+    private static extern long mciSendString(string command, System.Text.StringBuilder? ret, int retLen, IntPtr cb);
+
     private readonly Timer _timer = new();
     private readonly Random _rand = new();
     private readonly ManajerSkor _manajerSkor = new();
@@ -37,6 +41,22 @@ public partial class Form1 : Form
         KeyDown += OnKeyDown;
 
         SiapkanGame();
+        MulaiMusik();
+    }
+
+    private void MulaiMusik()
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "sounds", "bgm.mp3");
+        if (!File.Exists(path)) return;
+        mciSendString("close bgm", null, 0, IntPtr.Zero);
+        mciSendString($"open \"{path}\" type mpegvideo alias bgm", null, 0, IntPtr.Zero);
+        mciSendString("play bgm repeat", null, 0, IntPtr.Zero);
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        mciSendString("close bgm", null, 0, IntPtr.Zero);
+        base.OnFormClosing(e);
     }
 
     private void PutarSuara(string namaFile)
