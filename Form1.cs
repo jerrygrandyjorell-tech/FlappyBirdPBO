@@ -2,9 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
-using System.IO;
-using System.Runtime.InteropServices;
-using System.Text;
 using System.Windows.Forms;
 using Timer = System.Windows.Forms.Timer;
 
@@ -18,21 +15,21 @@ public partial class Form1 : Form
     private const int LebarPipa = 66;
     private const int UkuranKoin = 24;
 
-    [DllImport("winmm.dll")]
-    private static extern long mciSendString(string command, StringBuilder? ret, int retLen, IntPtr cb);
-
     private readonly Timer _timer = new();
     private readonly Random _rand = new();
     private readonly ManajerSkor _manajerSkor = new();
+    private readonly ManajerAudio _audio = new();
+    private readonly RendererLatar _latar = new(TinggiTanah);
     private readonly List<ObjekGame> _semuaObjek = new();
+
+    private readonly RectangleF _tombolBgm = new(368, 12, 108, 26);
+    private readonly RectangleF _tombolSfx = new(368, 44, 108, 26);
 
     private Burung _burung = null!;
     private int _skinTerpilih;
     private bool _sudahMulai;
     private bool _gameOver;
     private int _penghitungSpawn;
-    private float _offsetTanah;
-    private float _offsetAwan;
 
     public Form1()
     {
@@ -45,49 +42,24 @@ public partial class Form1 : Form
         _timer.Interval = 20;
         _timer.Tick += UpdateGame;
         KeyDown += OnKeyDown;
+        MouseDown += OnMouseDown;
 
-        SiapkanAudio();
         SiapkanGame();
     }
 
-    private void SiapkanAudio()
+    private void OnMouseDown(object? sender, MouseEventArgs e)
     {
-        string folder = Path.Combine(AppContext.BaseDirectory, "sounds");
-        BukaAudio("bgm", Path.Combine(folder, "bgm.mp3"));
-        BukaAudio("jump", Path.Combine(folder, "jump.wav"));
-        BukaAudio("score", Path.Combine(folder, "score.wav"));
-        BukaAudio("coin", Path.Combine(folder, "coin.wav"));
-        BukaAudio("gameover", Path.Combine(folder, "gameover.wav"));
-    }
-
-    private void BukaAudio(string alias, string path)
-    {
-        if (!File.Exists(path)) return;
-        mciSendString($"close {alias}", null, 0, IntPtr.Zero);
-        mciSendString($"open \"{path}\" type mpegvideo alias {alias}", null, 0, IntPtr.Zero);
-    }
-
-    private void MulaiMusik()
-    {
-        mciSendString("play bgm from 0 repeat", null, 0, IntPtr.Zero);
-    }
-
-    private void HentikanMusik()
-    {
-        mciSendString("stop bgm", null, 0, IntPtr.Zero);
-    }
-
-    private void PutarSuara(string alias)
-    {
-        mciSendString($"play {alias} from 0", null, 0, IntPtr.Zero);
-    }
-
-    private void TutupSemuaAudio()
-    {
-        string[] aliases = { "bgm", "jump", "score", "coin", "gameover" };
-        foreach (var alias in aliases)
+        if (_tombolBgm.Contains(e.Location))
         {
-            mciSendString($"close {alias}", null, 0, IntPtr.Zero);
+            _audio.GantiVolumeBgm();
+            Invalidate();
+            return;
+        }
+
+        if (_tombolSfx.Contains(e.Location))
+        {
+            _audio.GantiVolumeSfx();
+            Invalidate();
         }
     }
 
@@ -138,11 +110,11 @@ public partial class Form1 : Form
         if (!_sudahMulai)
         {
             _sudahMulai = true;
-            MulaiMusik();
+            _audio.MulaiMusik();
         }
 
         _burung.Lompat();
-        PutarSuara("jump");
+        _audio.PutarSuara("jump");
     }
 
     private void SpawnPipaDanKoin()
@@ -164,7 +136,7 @@ public partial class Form1 : Form
     {
         if (!_sudahMulai)
         {
-            _offsetAwan = (_offsetAwan - 0.5f) % ClientSize.Width;
+            _latar.UpdateIdle(ClientSize.Width);
             Invalidate();
             return;
         }
@@ -172,8 +144,7 @@ public partial class Form1 : Form
         if (_gameOver) return;
 
         float kecepatan = _manajerSkor.KecepatanGame;
-        _offsetTanah = (_offsetTanah - kecepatan) % 40;
-        _offsetAwan = (_offsetAwan - kecepatan * 0.25f) % ClientSize.Width;
+        _latar.Update(kecepatan, ClientSize.Width);
 
         _penghitungSpawn++;
         if (_penghitungSpawn >= IntervalSpawn)
@@ -215,7 +186,7 @@ public partial class Form1 : Form
                 {
                     pipa.SudahDilewati = true;
                     _manajerSkor.CatatPipaDilewati();
-                    PutarSuara("score");
+                    _audio.PutarSuara("score");
                 }
             }
             else if (objek is Koin koin && !koin.SudahDiambil)
@@ -224,7 +195,7 @@ public partial class Form1 : Form
                 {
                     koin.SudahDiambil = true;
                     _manajerSkor.TambahSkor(3);
-                    PutarSuara("coin");
+                    _audio.PutarSuara("coin");
                 }
             }
         }
@@ -234,14 +205,14 @@ public partial class Form1 : Form
     {
         _gameOver = true;
         _timer.Stop();
-        PutarSuara("gameover");
-        HentikanMusik();
+        _audio.PutarSuara("gameover");
+        _audio.HentikanMusik();
         Invalidate();
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        TutupSemuaAudio();
+        _audio.Dispose();
         base.OnFormClosing(e);
     }
 
@@ -251,15 +222,16 @@ public partial class Form1 : Form
         Graphics g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
 
-        GambarLangitDanAwan(g);
+        _latar.GambarLangitDanAwan(g, ClientSize);
 
         foreach (var objek in _semuaObjek)
         {
             objek.Gambar(g);
         }
 
-        GambarTanah(g);
+        _latar.GambarTanah(g, ClientSize);
         GambarHud(g);
+        GambarTombolAudio(g);
 
         if (!_sudahMulai)
         {
@@ -279,109 +251,6 @@ public partial class Form1 : Form
         }
     }
 
-    private void GambarLangitDanAwan(Graphics g)
-    {
-        using var skyBrush = new LinearGradientBrush(
-            ClientRectangle,
-            Color.FromArgb(85, 185, 240),
-            Color.FromArgb(200, 240, 255),
-            LinearGradientMode.Vertical);
-
-        g.FillRectangle(skyBrush, ClientRectangle);
-
-        for (int i = -1; i <= 2; i++)
-        {
-            float baseX = _offsetAwan + i * ClientSize.Width;
-            GambarAwan(g, baseX + 40, 90, 1.0f);
-            GambarAwan(g, baseX + 260, 160, 0.85f);
-            GambarAwan(g, baseX + 150, 250, 0.7f);
-        }
-
-        int tanahY = ClientSize.Height - TinggiTanah;
-        GambarBukit(g, tanahY, _offsetAwan * 0.9f, 220, 62, Color.FromArgb(148, 212, 162), Color.FromArgb(118, 190, 134));
-        GambarBukit(g, tanahY, _offsetAwan * 1.6f + 110, 170, 42, Color.FromArgb(116, 196, 120), Color.FromArgb(86, 166, 90));
-    }
-
-    private void GambarBukit(Graphics g, int tanahY, float offset, float periode, float tinggiBukit, Color warnaAtas, Color warnaBawah)
-    {
-        using var path = new GraphicsPath();
-        float startX = (offset % periode) - periode;
-
-        path.AddLine(startX, tanahY, startX, tanahY - tinggiBukit * 0.35f);
-
-        for (float x = startX; x < ClientSize.Width + periode * 2; x += periode)
-        {
-            path.AddBezier(
-                x, tanahY - tinggiBukit * 0.35f,
-                x + periode * 0.3f, tanahY - tinggiBukit * 1.25f,
-                x + periode * 0.7f, tanahY - tinggiBukit * 0.05f,
-                x + periode, tanahY - tinggiBukit * 0.35f);
-        }
-
-        path.AddLine(ClientSize.Width + periode * 2, tanahY, startX, tanahY);
-        path.CloseFigure();
-
-        using var brush = new LinearGradientBrush(
-            new RectangleF(0, tanahY - tinggiBukit * 1.3f, ClientSize.Width, tinggiBukit * 1.3f),
-            warnaAtas,
-            warnaBawah,
-            LinearGradientMode.Vertical);
-
-        g.FillPath(brush, path);
-    }
-
-    private void GambarAwan(Graphics g, float x, float y, float scale)
-    {
-        using var shadowBrush = new SolidBrush(Color.FromArgb(45, 70, 130, 175));
-        using var cloudBrush = new SolidBrush(Color.FromArgb(242, 255, 255, 255));
-        using var highlightBrush = new SolidBrush(Color.FromArgb(180, 255, 255, 255));
-
-        float w = 104 * scale;
-        float h = 24 * scale;
-
-        g.FillEllipse(shadowBrush, x + 2 * scale, y + 6 * scale, w, h);
-        g.FillEllipse(cloudBrush, x, y, 42 * scale, 26 * scale);
-        g.FillEllipse(cloudBrush, x + 20 * scale, y - 16 * scale, 48 * scale, 38 * scale);
-        g.FillEllipse(cloudBrush, x + 48 * scale, y - 10 * scale, 40 * scale, 32 * scale);
-        g.FillEllipse(cloudBrush, x + 64 * scale, y + 2 * scale, 38 * scale, 22 * scale);
-        g.FillRectangle(cloudBrush, x + 16 * scale, y + 8 * scale, 68 * scale, 18 * scale);
-
-        g.FillEllipse(highlightBrush, x + 28 * scale, y - 12 * scale, 28 * scale, 16 * scale);
-    }
-
-    private void GambarTanah(Graphics g)
-    {
-        int tanahY = ClientSize.Height - TinggiTanah;
-
-        using var dirtBrush = new LinearGradientBrush(
-            new Rectangle(0, tanahY + 14, ClientSize.Width, TinggiTanah - 14),
-            Color.FromArgb(222, 198, 128),
-            Color.FromArgb(198, 168, 98),
-            LinearGradientMode.Vertical);
-
-        using var grassBrush = new LinearGradientBrush(
-            new Rectangle(0, tanahY, ClientSize.Width, 15),
-            Color.FromArgb(128, 215, 72),
-            Color.FromArgb(84, 172, 46),
-            LinearGradientMode.Vertical);
-
-        using var darkLinePen = new Pen(Color.FromArgb(52, 92, 28), 2);
-        using var highlightPen = new Pen(Color.FromArgb(170, 255, 255, 255), 1.5f);
-
-        g.FillRectangle(dirtBrush, 0, tanahY + 14, ClientSize.Width, TinggiTanah - 14);
-        g.FillRectangle(grassBrush, 0, tanahY, ClientSize.Width, 15);
-
-        using var tuftBrush = new SolidBrush(Color.FromArgb(108, 198, 58));
-        for (float x = _offsetTanah; x < ClientSize.Width + 40; x += 40)
-        {
-            g.FillEllipse(tuftBrush, x, tanahY + 10, 24, 9);
-        }
-
-        g.DrawLine(highlightPen, 0, tanahY + 2, ClientSize.Width, tanahY + 2);
-        g.DrawLine(darkLinePen, 0, tanahY, ClientSize.Width, tanahY);
-        g.DrawLine(darkLinePen, 0, tanahY + 15, ClientSize.Width, tanahY + 15);
-    }
-
     private void GambarHud(Graphics g)
     {
         using var hudFont = new Font("Segoe UI", 10.5f, FontStyle.Bold);
@@ -390,6 +259,25 @@ public partial class Form1 : Form
         string hud = $"Skor: {_manajerSkor.Skor}  |  High: {_manajerSkor.HighScore}\nPipa: {_manajerSkor.PipaDilewati}  |  Lv: {_manajerSkor.Level}";
         g.DrawString(hud, hudFont, shadowBrush, 14, 14);
         g.DrawString(hud, hudFont, Brushes.White, 12, 12);
+    }
+
+    private void GambarTombolAudio(Graphics g)
+    {
+        GambarSatuTombolAudio(g, _tombolBgm, $"BGM: {_audio.VolumeBgm}%", _audio.VolumeBgm > 0);
+        GambarSatuTombolAudio(g, _tombolSfx, $"SFX: {_audio.VolumeSfx}%", _audio.VolumeSfx > 0);
+    }
+
+    private void GambarSatuTombolAudio(Graphics g, RectangleF rect, string teks, bool aktif)
+    {
+        using var bg = new SolidBrush(aktif ? Color.FromArgb(190, 255, 255, 255) : Color.FromArgb(160, 220, 220, 220));
+        using var border = new Pen(Color.FromArgb(110, 40, 60, 80), 1.5f);
+        using var font = new Font("Segoe UI", 9f, FontStyle.Bold);
+        using var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        using var textBrush = new SolidBrush(aktif ? Color.FromArgb(30, 50, 75) : Color.DimGray);
+
+        g.FillRectangle(bg, rect);
+        g.DrawRectangle(border, rect.X, rect.Y, rect.Width, rect.Height);
+        g.DrawString(teks, font, textBrush, rect, sf);
     }
 
     private void GambarPanelTengah(Graphics g, string judul, string subjudul, Color warnaJudul)
